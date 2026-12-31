@@ -1,9 +1,16 @@
+import logging
 import time
+import uuid
 from typing import Callable, Optional
 
 from components.rpc_command_alias import cmd_alias_definitions
 
 from .mqtt_const import REPEAT_MODE_OFF, REPEAT_MODE_PLAYLIST, REPEAT_MODE_SINGLE
+
+logger = logging.getLogger("jb.mqtt")
+
+#: Former default client id. Every Phoniebox used it, so several boxes disconnected each other
+SHARED_CLIENT_ID = "phoniebox-future3"
 
 
 def play_folder_recursive_args(payload: str) -> dict:
@@ -55,10 +62,23 @@ def get_current_time_milli() -> int:
     return round(time.time() * 1000)
 
 
-def split_topic(topic: str) -> str:
-    """Split an MQTT topic and return a part of it."""
-    parts = topic.split("/")
-    return parts[2] if len(parts) == 3 else parts[1]
+def get_client_id(configured: Optional[str]) -> str:
+    """
+    Return the configured client id, or one derived from the hardware address if there is none.
+
+    The id must be unique: a broker disconnects a client as soon as another one connects with the same id.
+    """
+    if configured and configured != SHARED_CLIENT_ID:
+        return str(configured)
+    client_id = f"phoniebox-{uuid.getnode():012x}"
+    if configured:
+        logger.info(f"Using client_id '{client_id}' instead of the former default '{SHARED_CLIENT_ID}'")
+    return client_id
+
+
+def get_command(topic: str, base_topic: str) -> str:
+    """Return the command name of a command topic. The base topic may consist of several levels."""
+    return topic.removeprefix(f"{base_topic}/cmd/")
 
 
 def map_repeat_mode(repeat_active: bool, single_active: bool) -> str:
